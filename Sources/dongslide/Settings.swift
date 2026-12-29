@@ -33,7 +33,7 @@ enum SlideAction: String, CaseIterable, Identifiable {
 
 final class Settings: ObservableObject {
     static let edgeWidthRange = 0.03...0.15
-    static let sensitivityRange = 0.4...2.5
+    static let sensitivityRange = 0.4...4.0
 
     @Published var enabled: Bool { didSet { store.set(enabled, forKey: "enabled") } }
     @Published var leftAction: SlideAction { didSet { store.set(leftAction.rawValue, forKey: "leftAction") } }
@@ -41,7 +41,7 @@ final class Settings: ObservableObject {
     @Published var topAction: SlideAction { didSet { store.set(topAction.rawValue, forKey: "topAction") } }
     @Published var bottomAction: SlideAction { didSet { store.set(bottomAction.rawValue, forKey: "bottomAction") } }
     @Published var edgeWidth: Double { didSet { store.set(edgeWidth, forKey: "edgeWidth") } }
-    @Published var sensitivity: Double { didSet { store.set(sensitivity, forKey: "sensitivity") } }
+    @Published private var sensitivities: [TrackpadEdge: Double] = [:]
     @Published var haptics: Bool { didSet { store.set(haptics, forKey: "haptics") } }
     @Published var showGauge: Bool { didSet { store.set(showGauge, forKey: "showGauge") } }
     @Published private(set) var launchAtLogin = false
@@ -60,11 +60,25 @@ final class Settings: ObservableObject {
         topAction = SlideAction(rawValue: store.string(forKey: "topAction") ?? "") ?? .keyboard
         bottomAction = SlideAction(rawValue: store.string(forKey: "bottomAction") ?? "") ?? .playback
         edgeWidth = store.double(forKey: "edgeWidth").clamped(to: Self.edgeWidthRange)
-        sensitivity = store.double(forKey: "sensitivity").clamped(to: Self.sensitivityRange)
         haptics = store.bool(forKey: "haptics")
         showGauge = store.bool(forKey: "showGauge")
+        for edge in TrackpadEdge.allCases {
+            // Sans réglage propre au bord, on reprend la sensibilité unique des versions 1.0 et 1.1.
+            let saved = store.object(forKey: Self.sensitivityKey(edge)) as? Double
+            sensitivities[edge] = (saved ?? store.double(forKey: "sensitivity")).clamped(to: Self.sensitivityRange)
+        }
         refreshLaunchAtLogin()
     }
+
+    subscript(sensitivity edge: TrackpadEdge) -> Double {
+        get { sensitivities[edge] ?? 1 }
+        set {
+            sensitivities[edge] = newValue
+            store.set(newValue, forKey: Self.sensitivityKey(edge))
+        }
+    }
+
+    private static func sensitivityKey(_ edge: TrackpadEdge) -> String { "sensitivity.\(edge.rawValue)" }
 
     func refreshLaunchAtLogin() {
         launchAtLogin = SMAppService.mainApp.status == .enabled

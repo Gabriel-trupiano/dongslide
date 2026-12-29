@@ -34,8 +34,6 @@ final class SlideController: ObservableObject {
 
     /// Délai après une frappe pendant lequel les bords sont ignorés, pour ne pas réagir à la paume.
     private let typingPause = 0.35
-    /// Durée parcourue sur toute la largeur du trackpad avec la sensibilité normale.
-    private let fullSeek = 120.0
     /// Part du bord qui fait passer de 0 à 100 % avec la sensibilité normale.
     private let fullTravel = 0.8
     var ignoresTyping = false
@@ -127,17 +125,18 @@ final class SlideController: ObservableObject {
     }
 
     private func move(by delta: Double) {
-        guard var slide else { return }
+        guard var slide, let edge = activeEdge else { return }
+        let sensitivity = settings[sensitivity: edge]
         switch slide.target {
         case let .level(control, previous):
-            let level = (previous + Float(delta * settings.sensitivity / fullTravel)).clamped(to: 0...1)
+            let level = (previous + Float(delta * sensitivity / fullTravel)).clamped(to: 0...1)
             guard level != previous else { return }
             slide.target = .level(control, level)
             self.slide = slide
             control.write(level)
             if settings.haptics, level == 0 || level == 1 { vibrate(.strong) }
         case let .playback(scrubber):
-            guard scrubber.move(by: delta * settings.sensitivity * fullSeek) else { return }
+            guard scrubber.move(by: delta * sensitivity * scrubber.fullTravel) else { return }
             if settings.haptics, scrubber.isAtLimit { vibrate(.strong) }
         }
         showGauge()

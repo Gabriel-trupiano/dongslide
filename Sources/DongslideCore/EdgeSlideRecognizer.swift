@@ -13,7 +13,7 @@ public struct Touch: Equatable {
     }
 }
 
-public enum TrackpadEdge: Equatable {
+public enum TrackpadEdge: String, CaseIterable {
     case left, right, top, bottom
 
     /// Sur les bords haut et bas, le doigt glisse de gauche à droite.

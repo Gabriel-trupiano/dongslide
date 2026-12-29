@@ -9,7 +9,7 @@ Règle ton Mac en glissant un doigt sur les bords du trackpad.
 
 <img src="docs/dongslide.png" width="520" alt="La fenêtre de réglages de dongslide et sa jauge, en chrome rose">
 
-Les quatre bords, la sensibilité, la largeur des zones, la jauge et la vibration se règlent dans l'app. Gratuit, sans pub, et l'app ne se connecte jamais à Internet.
+L'action et la sensibilité de chaque bord, la largeur des zones, la jauge et la vibration se règlent dans l'app. Gratuit, sans pub, et l'app ne se connecte jamais à Internet.
 
 ## Installer
 

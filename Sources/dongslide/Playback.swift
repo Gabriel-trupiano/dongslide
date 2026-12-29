@@ -80,6 +80,10 @@ final class PlaybackScrubber {
     private var pending: DispatchWorkItem?
     private var lastSent = Date.distantPast
 
+    /// Durée parcourue sur toute la largeur du trackpad avec la sensibilité normale : 5 minutes, ou plus
+    /// si la vidéo est longue, sans dépasser sa durée.
+    var fullTravel: Double { min(duration, max(300, duration * 0.15)) }
+
     init(_ playback: Playback) {
         duration = playback.duration
         position = playback.position

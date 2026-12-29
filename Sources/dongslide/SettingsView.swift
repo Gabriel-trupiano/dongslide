@@ -5,6 +5,8 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var settings: Settings
     @ObservedObject var controller: SlideController
+    /// Le bord dont on règle la sensibilité.
+    @State private var sensitivityEdge = TrackpadEdge.left
     @State private var hasAccessibility = PointerLock.hasAccessibility
 
     private let refresh = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
@@ -18,15 +20,18 @@ struct SettingsView: View {
                     .buttonStyle(ChromeButtonStyle())
             }
             ChromeCard {
-                ActionPicker(title: "Gauche", selection: $settings.leftAction)
-                ActionPicker(title: "Droite", selection: $settings.rightAction)
-                ActionPicker(title: "Haut", selection: $settings.topAction)
-                ActionPicker(title: "Bas", selection: $settings.bottomAction)
+                ActionPicker(title: TrackpadEdge.left.title, selection: $settings.leftAction)
+                ActionPicker(title: TrackpadEdge.right.title, selection: $settings.rightAction)
+                ActionPicker(title: TrackpadEdge.top.title, selection: $settings.topAction)
+                ActionPicker(title: TrackpadEdge.bottom.title, selection: $settings.bottomAction)
             }
             ChromeCard {
                 ChromeSlider(
-                    title: "Sensibilité", caption: "× " + settings.sensitivity.formatted(.number.precision(.fractionLength(1))),
-                    value: $settings.sensitivity, range: Settings.sensitivityRange)
+                    title: "Sensibilité", caption: "× " + settings[sensitivity: sensitivityEdge].formatted(.number.precision(.fractionLength(1))),
+                    value: $settings[sensitivity: sensitivityEdge], range: Settings.sensitivityRange
+                ) {
+                    ChromePicker(options: TrackpadEdge.allCases, title: \.title, selection: $sensitivityEdge)
+                }
                 ChromeSlider(
                     title: "Largeur des bords", caption: "\(Int((settings.edgeWidth * 100).rounded())) %",
                     value: $settings.edgeWidth, range: Settings.edgeWidthRange)
@@ -100,6 +105,17 @@ struct SettingsView: View {
             } else {
                 Button("Autoriser") { PointerLock.requestAccessibility() }.buttonStyle(ChromeButtonStyle())
             }
+        }
+    }
+}
+
+extension TrackpadEdge {
+    var title: String {
+        switch self {
+        case .left: "Gauche"
+        case .right: "Droite"
+        case .top: "Haut"
+        case .bottom: "Bas"
         }
     }
 }

@@ -72,11 +72,13 @@ struct ChromeToggleStyle: ToggleStyle {
     }
 }
 
-struct ChromeSlider: View {
+struct ChromeSlider<Accessory: View>: View {
     let title: String
     let caption: String
     @Binding var value: Double
     let range: ClosedRange<Double>
+    /// Contrôle facultatif, affiché entre le titre et la valeur.
+    @ViewBuilder var accessory: Accessory
 
     private let knob: CGFloat = 22
 
@@ -85,7 +87,8 @@ struct ChromeSlider: View {
             HStack {
                 Text(title).fontWeight(.semibold)
                 Spacer()
-                Text(caption).foregroundStyle(Chrome.softInk).monospacedDigit()
+                accessory
+                Text(caption).frame(minWidth: 36, alignment: .trailing).foregroundStyle(Chrome.softInk).monospacedDigit()
             }
             GeometryReader { proxy in
                 let travel = proxy.size.width - knob
@@ -112,41 +115,58 @@ struct ChromeSlider: View {
     }
 }
 
+extension ChromeSlider where Accessory == EmptyView {
+    init(title: String, caption: String, value: Binding<Double>, range: ClosedRange<Double>) {
+        self.init(title: title, caption: caption, value: value, range: range) { EmptyView() }
+    }
+}
+
 struct ActionPicker: View {
     let title: String
     @Binding var selection: SlideAction
-    @Namespace private var namespace
 
     var body: some View {
         HStack {
             Text(title).fontWeight(.semibold)
             Spacer(minLength: 12)
-            HStack(spacing: 2) {
-                ForEach(SlideAction.allCases) { action in
-                    Button {
-                        withAnimation(.spring(duration: 0.25)) { selection = action }
-                    } label: {
-                        Text(action.title).fixedSize()
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 6)
-                            .background {
-                                if selection == action {
-                                    Capsule().fill(Chrome.metal)
-                                        .overlay(Capsule().inset(by: 0.5).stroke(.white, lineWidth: 1))
-                                        .shadow(color: Chrome.shadow, radius: 3, y: 1)
-                                        .matchedGeometryEffect(id: "selection", in: namespace)
-                                }
-                            }
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selection == action ? .isSelected : [])
-                }
-            }
-            .padding(3)
-            .background(Capsule().fill(Chrome.groove.opacity(0.7)))
+            ChromePicker(options: SlideAction.allCases, title: \.title, selection: $selection)
         }
+    }
+}
+
+/// Choix parmi quelques options, avec une pastille chrome sur celle qui est active.
+struct ChromePicker<Option: Hashable>: View {
+    let options: [Option]
+    let title: (Option) -> String
+    @Binding var selection: Option
+    @Namespace private var namespace
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.self) { option in
+                Button {
+                    withAnimation(.spring(duration: 0.25)) { selection = option }
+                } label: {
+                    Text(title(option)).fixedSize()
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 6)
+                        .background {
+                            if selection == option {
+                                Capsule().fill(Chrome.metal)
+                                    .overlay(Capsule().inset(by: 0.5).stroke(.white, lineWidth: 1))
+                                    .shadow(color: Chrome.shadow, radius: 3, y: 1)
+                                    .matchedGeometryEffect(id: "selection", in: namespace)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == option ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Capsule().fill(Chrome.groove.opacity(0.7)))
     }
 }
 
