@@ -1,0 +1,156 @@
+import Combine
+import DongslideCore
+import SwiftUI
+
+struct SettingsView: View {
+    @ObservedObject var settings: Settings
+    @ObservedObject var controller: SlideController
+    @State private var hasAccessibility = PointerLock.hasAccessibility
+
+    private let refresh = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        VStack(spacing: 14) {
+            header
+            TrackpadPreview(settings: settings, controller: controller)
+            if settings.enabled, isWaitingForFirstTouch {
+                Button("Ton doigt ne s'affiche pas ? Autoriser la lecture") { InputMonitoring.request() }
+                    .buttonStyle(ChromeButtonStyle())
+            }
+            ChromeCard {
+                ActionPicker(title: "Bord gauche", selection: $settings.leftAction)
+                ActionPicker(title: "Bord droit", selection: $settings.rightAction)
+            }
+            ChromeCard {
+                ChromeSlider(
+                    title: "Sensibilité", caption: "× " + settings.sensitivity.formatted(.number.precision(.fractionLength(1))),
+                    value: $settings.sensitivity, range: Settings.sensitivityRange)
+                ChromeSlider(
+                    title: "Largeur des bords", caption: "\(Int((settings.edgeWidth * 100).rounded())) %",
+                    value: $settings.edgeWidth, range: Settings.edgeWidthRange)
+            }
+            ChromeCard {
+                Toggle("Jauge à l'écran", isOn: $settings.showGauge)
+                Toggle("Petite vibration du trackpad", isOn: $settings.haptics)
+                Toggle("Ouvrir au démarrage du Mac", isOn: Binding(
+                    get: { settings.launchAtLogin }, set: { settings.setLaunchAtLogin($0) }))
+                if let error = settings.launchAtLoginError {
+                    Text(error).font(.system(size: 11, design: .rounded)).foregroundStyle(Chrome.softInk)
+                }
+                pointerRow
+            }
+        }
+        .toggleStyle(ChromeToggleStyle())
+        .font(.system(size: 13, weight: .semibold, design: .rounded))
+        .foregroundStyle(Chrome.ink)
+        .padding(.horizontal, 22)
+        .padding(.top, 34)
+        .padding(.bottom, 22)
+        .frame(width: 460)
+        .background(Chrome.backdrop)
+        .preferredColorScheme(.light)
+        .onReceive(refresh) { _ in
+            hasAccessibility = PointerLock.hasAccessibility
+            settings.refreshLaunchAtLogin()
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("dongslide").font(.system(size: 26, weight: .heavy, design: .rounded))
+                Text(status).font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(Chrome.softInk)
+            }
+            Spacer()
+            Toggle("Activer dongslide", isOn: $settings.enabled).fixedSize()
+        }
+    }
+
+    private var isWaitingForFirstTouch: Bool {
+        if case .running = controller.trackpadStatus { return !controller.hasReceivedTouches }
+        return false
+    }
+
+    private var status: String {
+        switch controller.trackpadStatus {
+        case .unsupported: "Cette version de macOS n'est pas compatible"
+        case .noTrackpad: "Aucun trackpad trouvé"
+        case .stopped: "À l'arrêt"
+        case .running:
+            !settings.enabled ? "En pause"
+                : controller.hasReceivedTouches ? "Glisse un doigt sur un bord" : "Pose un doigt sur le trackpad"
+        }
+    }
+
+    private var pointerRow: some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Blocage renforcé du pointeur")
+                Text(hasAccessibility
+                    ? "Autorisé dans Accessibilité"
+                    : "Facultatif, si le pointeur bouge pendant le geste")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(Chrome.softInk)
+            }
+            Spacer(minLength: 12)
+            if hasAccessibility {
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).foregroundStyle(Chrome.fill)
+            } else {
+                Button("Autoriser") { PointerLock.requestAccessibility() }.buttonStyle(ChromeButtonStyle())
+            }
+        }
+    }
+}
+
+/// Dessin du trackpad : les bords actifs et les doigts en direct.
+private struct TrackpadPreview: View {
+    @ObservedObject var settings: Settings
+    @ObservedObject var controller: SlideController
+
+    var body: some View {
+        GeometryReader { proxy in
+            let size = proxy.size
+            ZStack {
+                RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Chrome.metal)
+                HStack(spacing: 0) {
+                    zone(.left).frame(width: size.width * settings.edgeWidth)
+                    Spacer(minLength: 0)
+                    zone(.right).frame(width: size.width * settings.edgeWidth)
+                }
+                HStack {
+                    label(settings.leftAction)
+                    Spacer()
+                    label(settings.rightAction)
+                }
+                .padding(.horizontal, size.width * settings.edgeWidth + 12)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Chrome.rim, lineWidth: 2))
+            .overlay {
+                ForEach(controller.touches, id: \.id) { touch in
+                    Circle().fill(Chrome.fill)
+                        .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                        .frame(width: 26, height: 26)
+                        .position(x: touch.x * size.width, y: (1 - touch.y) * size.height)
+                }
+            }
+            .shadow(color: Chrome.shadow, radius: 12, y: 6)
+        }
+        .frame(width: 290, height: 178)
+        .opacity(settings.enabled ? 1 : 0.55)
+        .accessibilityElement()
+        .accessibilityLabel("Aperçu du trackpad")
+    }
+
+    private func zone(_ edge: TrackpadEdge) -> some View {
+        Rectangle().fill(Chrome.fill)
+            .opacity(settings.action(for: edge) == .none ? 0.08 : controller.activeEdge == edge ? 1 : 0.55)
+    }
+
+    private func label(_ action: SlideAction) -> some View {
+        Image(systemName: action.symbol(for: 1))
+            .font(.system(size: 20, weight: .semibold))
+            .foregroundStyle(Chrome.ink)
+            .opacity(action == .none ? 0.35 : 1)
+    }
+}
