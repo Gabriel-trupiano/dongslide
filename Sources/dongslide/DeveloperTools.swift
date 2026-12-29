@@ -39,7 +39,19 @@ enum SelfTest {
             print("touches : pas de clavier rétroéclairé")
         }
 
-        if let before = readPlayback(), before.isPlaying {
+        // Peut lancer un vrai son : seulement sur demande.
+        if CommandLine.arguments.contains("--launch-paused"), let before = readPlayback(), !before.isPlaying {
+            settings.launchDistance = 6
+            slide(controller, edge: .bottom, direction: 1)
+            let tooShort = readPlayback()?.isPlaying == false
+            settings.launchDistance = 2
+            slide(controller, edge: .bottom, direction: 1)
+            let after = readPlayback()
+            let launched = after?.isPlaying == true && (after?.position ?? 0) > before.position
+            Playback.pause()
+            print("contenu en pause (\(before.appName ?? "app inconnue")) : geste court \(tooShort ? "ignoré ✓" : "✗"), geste long \(launched ? "lancé ✓" : "✗")")
+            success = tooShort && launched && success
+        } else if let before = readPlayback(), before.isPlaying {
             slide(controller, edge: .bottom, direction: 1)
             let after = readPlayback()
             Playback.seek(to: before.position)
@@ -122,12 +134,14 @@ enum Snapshot {
         controller.handle([Touch(id: 1, x: 0.97, y: 0.62)])
         settings.enabled = true
         let view = HStack(spacing: 36) {
-            SettingsView(settings: settings, controller: controller)
-                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                .shadow(color: Chrome.shadow, radius: 20, y: 10)
+            ForEach(SettingsView.Tab.allCases, id: \.self) { tab in
+                SettingsView(settings: settings, controller: controller, tab: tab)
+                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .shadow(color: Chrome.shadow, radius: 20, y: 10)
+            }
             VStack(spacing: 40) {
                 GaugeView(symbol: "speaker.wave.2.fill", level: 0.62)
-                GaugeView(symbol: "playpause.fill", level: 0.4, text: "1:24", horizontal: true)
+                GaugeView(symbol: "playpause.fill", level: 0.4, text: "1:24", detail: "Spotify", horizontal: true)
             }
         }
         .padding(40)

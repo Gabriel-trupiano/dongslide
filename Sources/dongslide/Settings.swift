@@ -32,6 +32,8 @@ enum SlideAction: String, CaseIterable, Identifiable {
 }
 
 final class Settings: ObservableObject {
+    /// En centimètres.
+    static let launchDistanceRange = 1.0...6.0
     static let edgeWidthRange = 0.03...0.15
     static let sensitivityRange = 0.4...4.0
 
@@ -44,6 +46,9 @@ final class Settings: ObservableObject {
     @Published private var sensitivities: [TrackpadEdge: Double] = [:]
     @Published var haptics: Bool { didSet { store.set(haptics, forKey: "haptics") } }
     @Published var showGauge: Bool { didSet { store.set(showGauge, forKey: "showGauge") } }
+    /// Lancer un contenu en pause quand le doigt glisse assez loin.
+    @Published var launchesPaused: Bool { didSet { store.set(launchesPaused, forKey: "launchesPaused") } }
+    @Published var launchDistance: Double { didSet { store.set(launchDistance, forKey: "launchDistance") } }
     @Published private(set) var launchAtLogin = false
     @Published private(set) var launchAtLoginError: String?
 
@@ -53,6 +58,7 @@ final class Settings: ObservableObject {
         self.store = store
         store.register(defaults: [
             "enabled": true, "edgeWidth": 0.06, "sensitivity": 1.0, "haptics": true, "showGauge": true,
+            "launchesPaused": true, "launchDistance": 2.0,
         ])
         enabled = store.bool(forKey: "enabled")
         leftAction = SlideAction(rawValue: store.string(forKey: "leftAction") ?? "") ?? .brightness
@@ -62,6 +68,8 @@ final class Settings: ObservableObject {
         edgeWidth = store.double(forKey: "edgeWidth").clamped(to: Self.edgeWidthRange)
         haptics = store.bool(forKey: "haptics")
         showGauge = store.bool(forKey: "showGauge")
+        launchesPaused = store.bool(forKey: "launchesPaused")
+        launchDistance = store.double(forKey: "launchDistance").clamped(to: Self.launchDistanceRange)
         for edge in TrackpadEdge.allCases {
             // Sans réglage propre au bord, on reprend la sensibilité unique des versions 1.0 et 1.1.
             let saved = store.object(forKey: Self.sensitivityKey(edge)) as? Double

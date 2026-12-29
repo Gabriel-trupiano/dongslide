@@ -7,9 +7,9 @@ Règle ton Mac en glissant un doigt sur les bords du trackpad.
 - **Bord haut** : luminosité des touches
 - **Bord bas** : avancer ou reculer dans la vidéo ou l'audio en cours
 
-<img src="docs/dongslide.png" width="520" alt="La fenêtre de réglages de dongslide et sa jauge, en chrome rose">
+<img src="docs/dongslide.png" width="760" alt="La fenêtre de réglages de dongslide et sa jauge, en chrome rose">
 
-L'action et la sensibilité de chaque bord, la largeur des zones, la jauge et la vibration se règlent dans l'app. Gratuit, sans pub, et l'app ne se connecte jamais à Internet.
+L'action et la sensibilité de chaque bord, la largeur des zones, la jauge et la vibration se règlent dans l'app. Un contenu en pause démarre quand le doigt glisse assez loin le long du bord : cette distance se règle aussi, et l'option peut être coupée. Gratuit, sans pub, et l'app ne se connecte jamais à Internet.
 
 ## Installer
 
@@ -44,8 +44,8 @@ Après une mise à jour de l'app, macOS peut redemander ces autorisations.
 
 - L'app utilise des parties non documentées de macOS (`MultitouchSupport` pour les doigts et la vibration, `DisplayServices` pour l'écran, `CoreBrightness` pour les touches, `MediaRemote` pour la lecture). Une mise à jour de macOS peut donc la casser.
 - La plupart des écrans externes ne laissent pas régler leur luminosité ainsi, et certaines sorties HDMI n'ont pas de volume réglable.
-- Le bord bas agit sur la lecture que macOS affiche dans « À l'écoute », et seulement si elle est en marche. Les directs et les lecteurs qui n'acceptent pas le déplacement ne réagissent pas.
-- Depuis macOS 15.4, Apple réserve la position de lecture à ses propres outils. dongslide la lit donc avec `osascript`, fourni avec macOS ; elle ne garde que la position, la durée et la vitesse, jamais le titre.
+- Le bord bas agit sur la lecture que macOS affiche dans « À l'écoute », c'est-à-dire le dernier contenu lancé, même en pause. Pour en viser un autre, lance-le une fois. Les directs et les lecteurs qui n'acceptent pas le déplacement ne réagissent pas.
+- Depuis macOS 15.4, Apple réserve la position de lecture à ses propres outils. dongslide la lit donc avec `osascript`, fourni avec macOS ; elle ne lit que la position, la durée, la vitesse et l'app, jamais le titre.
 
 ## Développement
 

@@ -5,6 +5,12 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var settings: Settings
     @ObservedObject var controller: SlideController
+    enum Tab: String, CaseIterable {
+        case edges = "Bords"
+        case options = "Options"
+    }
+
+    @State var tab = Tab.edges
     /// Le bord dont on règle la sensibilité.
     @State private var sensitivityEdge = TrackpadEdge.left
     @State private var hasAccessibility = PointerLock.hasAccessibility
@@ -19,33 +25,15 @@ struct SettingsView: View {
                 Button("Ton doigt ne s'affiche pas ? Autoriser la lecture") { InputMonitoring.request() }
                     .buttonStyle(ChromeButtonStyle())
             }
-            ChromeCard {
-                ActionPicker(title: TrackpadEdge.left.title, selection: $settings.leftAction)
-                ActionPicker(title: TrackpadEdge.right.title, selection: $settings.rightAction)
-                ActionPicker(title: TrackpadEdge.top.title, selection: $settings.topAction)
-                ActionPicker(title: TrackpadEdge.bottom.title, selection: $settings.bottomAction)
-            }
-            ChromeCard {
-                ChromeSlider(
-                    title: "Sensibilité", caption: "× " + settings[sensitivity: sensitivityEdge].formatted(.number.precision(.fractionLength(1))),
-                    value: $settings[sensitivity: sensitivityEdge], range: Settings.sensitivityRange
-                ) {
-                    ChromePicker(options: TrackpadEdge.allCases, title: \.title, selection: $sensitivityEdge)
+            ChromePicker(options: Tab.allCases, title: \.rawValue, selection: $tab)
+            // Même hauteur pour les deux onglets, pour que la fenêtre ne saute pas.
+            VStack(spacing: 14) {
+                switch tab {
+                case .edges: edgeCards
+                case .options: optionCards
                 }
-                ChromeSlider(
-                    title: "Largeur des bords", caption: "\(Int((settings.edgeWidth * 100).rounded())) %",
-                    value: $settings.edgeWidth, range: Settings.edgeWidthRange)
             }
-            ChromeCard {
-                Toggle("Jauge à l'écran", isOn: $settings.showGauge)
-                Toggle("Petite vibration du trackpad", isOn: $settings.haptics)
-                Toggle("Ouvrir au démarrage du Mac", isOn: Binding(
-                    get: { settings.launchAtLogin }, set: { settings.setLaunchAtLogin($0) }))
-                if let error = settings.launchAtLoginError {
-                    Text(error).font(.system(size: 11, design: .rounded)).foregroundStyle(Chrome.softInk)
-                }
-                pointerRow
-            }
+            .frame(minHeight: 362, alignment: .top)
         }
         .toggleStyle(ChromeToggleStyle())
         .font(.system(size: 13, weight: .semibold, design: .rounded))
@@ -59,6 +47,52 @@ struct SettingsView: View {
         .onReceive(refresh) { _ in
             hasAccessibility = PointerLock.hasAccessibility
             settings.refreshLaunchAtLogin()
+        }
+    }
+
+    @ViewBuilder private var edgeCards: some View {
+        ChromeCard {
+            ActionPicker(title: TrackpadEdge.left.title, selection: $settings.leftAction)
+            ActionPicker(title: TrackpadEdge.right.title, selection: $settings.rightAction)
+            ActionPicker(title: TrackpadEdge.top.title, selection: $settings.topAction)
+            ActionPicker(title: TrackpadEdge.bottom.title, selection: $settings.bottomAction)
+        }
+        ChromeCard {
+            ChromeSlider(
+                title: "Sensibilité", caption: "× " + settings[sensitivity: sensitivityEdge].formatted(.number.precision(.fractionLength(1))),
+                value: $settings[sensitivity: sensitivityEdge], range: Settings.sensitivityRange
+            ) {
+                ChromePicker(options: TrackpadEdge.allCases, title: \.title, selection: $sensitivityEdge)
+            }
+            ChromeSlider(
+                title: "Largeur des bords", caption: "\(Int((settings.edgeWidth * 100).rounded())) %",
+                value: $settings.edgeWidth, range: Settings.edgeWidthRange)
+        }
+    }
+
+    @ViewBuilder private var optionCards: some View {
+        ChromeCard {
+            Toggle("Jauge à l'écran", isOn: $settings.showGauge)
+            Toggle("Petite vibration du trackpad", isOn: $settings.haptics)
+            Toggle("Ouvrir au démarrage du Mac", isOn: Binding(
+                get: { settings.launchAtLogin }, set: { settings.setLaunchAtLogin($0) }))
+            if let error = settings.launchAtLoginError {
+                Text(error).font(.system(size: 11, design: .rounded)).foregroundStyle(Chrome.softInk)
+            }
+            pointerRow
+        }
+        ChromeCard {
+            Toggle("Lancer un contenu en pause", isOn: $settings.launchesPaused)
+            ChromeSlider(
+                title: "Distance avant de lancer",
+                caption: "≈ " + settings.launchDistance.formatted(.number.precision(.fractionLength(0...1))) + " cm",
+                value: Binding(
+                    get: { settings.launchDistance },
+                    // Au demi-centimètre : plus précis n'aurait pas de sens avec un doigt.
+                    set: { settings.launchDistance = ($0 * 2).rounded() / 2 }),
+                range: Settings.launchDistanceRange)
+                .disabled(!settings.launchesPaused)
+                .opacity(settings.launchesPaused ? 1 : 0.45)
         }
     }
 

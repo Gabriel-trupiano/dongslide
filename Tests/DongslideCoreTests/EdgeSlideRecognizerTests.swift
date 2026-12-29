@@ -99,4 +99,13 @@ final class EdgeSlideRecognizerTests: XCTestCase {
         _ = r.process([t(0.02, 0.02)])
         XCTAssertEqual(r.process([t(0.2, 0.02)]), [.began(.bottom)])
     }
+
+    func testFollowingAnEdgeAllowsASmallDrift() {
+        let r = EdgeSlideRecognizer(edgeWidth: 0.06)
+        XCTAssertTrue(r.isFollowing(.bottom, t(0.5, 0.12)))
+        XCTAssertFalse(r.isFollowing(.bottom, t(0.5, 0.2)))
+        XCTAssertTrue(r.isFollowing(.top, t(0.5, 0.88)))
+        XCTAssertFalse(r.isFollowing(.left, t(0.2, 0.5)))
+        XCTAssertTrue(r.isFollowing(.right, t(0.95, 0.5)))
+    }
 }

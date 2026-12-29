@@ -114,6 +114,18 @@ public struct EdgeSlideRecognizer {
         return []
     }
 
+    /// Le doigt suit-il encore ce bord ? Avec une marge, car on ne glisse jamais parfaitement droit.
+    public func isFollowing(_ edge: TrackpadEdge, _ touch: Touch) -> Bool {
+        let width = edgeWidth * 1.5
+        let height = width * Self.aspectRatio
+        return switch edge {
+        case .left: touch.x <= width
+        case .right: touch.x >= 1 - width
+        case .bottom: touch.y <= height
+        case .top: touch.y >= 1 - height
+        }
+    }
+
     private func verticalEdge(at touch: Touch) -> TrackpadEdge? {
         if touch.x <= edgeWidth { return .left }
         if touch.x >= 1 - edgeWidth { return .right }

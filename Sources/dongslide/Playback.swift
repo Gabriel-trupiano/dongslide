@@ -1,31 +1,41 @@
-import Foundation
+import AppKit
 
 /// La vidéo ou la piste audio en cours, telle que macOS la montre dans « À l'écoute ».
 struct Playback {
     let position: Double
     let duration: Double
     let isPlaying: Bool
+    /// Nom de l'app qui lit, par exemple « Spotify ».
+    let appName: String?
 
     private typealias SetElapsedTime = @convention(c) (Double) -> Void
 
-    private static let setElapsedTime: SetElapsedTime? = {
-        guard let handle = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_NOW),
-              let symbol = dlsym(handle, "MRMediaRemoteSetElapsedTime")
-        else { return nil }
-        return unsafeBitCast(symbol, to: SetElapsedTime.self)
-    }()
+    private typealias SendCommand = @convention(c) (Int32, CFDictionary?) -> Bool
+
+    private static let handle = dlopen(
+        "/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_NOW)
+    private static let setElapsedTime = handle.flatMap { dlsym($0, "MRMediaRemoteSetElapsedTime") }
+        .map { unsafeBitCast($0, to: SetElapsedTime.self) }
+    private static let sendCommand = handle.flatMap { dlsym($0, "MRMediaRemoteSendCommand") }
+        .map { unsafeBitCast($0, to: SendCommand.self) }
 
     /// Depuis macOS 15.4, seuls les outils d'Apple peuvent lire la position : on passe par `osascript`.
-    /// Seules la position, la durée et la vitesse sont lues, jamais le titre.
+    /// Seules la position, la durée, la vitesse et l'app sont lues, jamais le titre.
     private static let script = """
     function run() {
         $.NSBundle.bundleWithPath('/System/Library/PrivateFrameworks/MediaRemote.framework/').load;
-        const item = $.NSClassFromString('MRNowPlayingRequest').localNowPlayingItem;
+        const request = $.NSClassFromString('MRNowPlayingRequest');
+        const item = request.localNowPlayingItem;
+        let app = null;
+        try {
+            const client = request.localNowPlayingPlayerPath.client;
+            app = ObjC.unwrap(client.parentApplicationBundleIdentifier) || ObjC.unwrap(client.bundleIdentifier) || null;
+        } catch (error) {}
         const value = key => ObjC.unwrap(item.nowPlayingInfo.valueForKey('kMRMediaRemoteNowPlayingInfo' + key));
         const rate = value('PlaybackRate') || 0;
         const date = value('Timestamp');
         const age = date ? (Date.now() - date.getTime()) / 1000 : 0;
-        return JSON.stringify({ position: (value('ElapsedTime') || 0) + age * rate, duration: value('Duration'), rate: rate });
+        return JSON.stringify({ position: (value('ElapsedTime') || 0) + age * rate, duration: value('Duration'), rate: rate, app: app });
     }
     """
 
@@ -33,6 +43,7 @@ struct Playback {
         let position: Double
         let duration: Double
         let rate: Double
+        let app: String?
     }
 
     /// Répond sur le fil principal, avec `nil` s'il n'y a rien à déplacer (aucun lecteur, direct…).
@@ -45,6 +56,14 @@ struct Playback {
 
     static func seek(to position: Double) {
         setElapsedTime?(position)
+    }
+
+    static func play() { _ = sendCommand?(0, nil) }
+    static func pause() { _ = sendCommand?(1, nil) }
+
+    private static func name(ofApp identifier: String) -> String? {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) else { return nil }
+        return url.deletingPathExtension().lastPathComponent
     }
 
     private static func readNow() -> Playback? {
@@ -67,7 +86,7 @@ struct Playback {
         else { return nil }
         return Playback(
             position: reply.position.clamped(to: 0...reply.duration), duration: reply.duration,
-            isPlaying: reply.rate > 0)
+            isPlaying: reply.rate > 0, appName: reply.app.flatMap(name(ofApp:)))
     }
 }
 
@@ -75,6 +94,7 @@ struct Playback {
 final class PlaybackScrubber {
     private static let interval = 0.1
 
+    let appName: String?
     private let duration: Double
     private var position: Double
     private var pending: DispatchWorkItem?
@@ -85,6 +105,7 @@ final class PlaybackScrubber {
     var fullTravel: Double { min(duration, max(300, duration * 0.15)) }
 
     init(_ playback: Playback) {
+        appName = playback.appName
         duration = playback.duration
         position = playback.position
     }

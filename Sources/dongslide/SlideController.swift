@@ -28,12 +28,18 @@ final class SlideController: ObservableObject {
     private var recognizer = EdgeSlideRecognizer()
     private var slide: Slide?
     private var watchdog: Timer?
+    /// Contenu en pause, qui démarre si le doigt va assez loin le long du bord.
+    private var paused: (scrubber: PlaybackScrubber, edge: TrackpadEdge)?
+    /// Déplacement depuis le début du geste, en fraction de la longueur du bord.
+    private var travel = 0.0
     /// Change à chaque geste, pour ignorer une position de lecture qui arrive trop tard.
     private var gesture = 0
     private var subscriptions: Set<AnyCancellable> = []
 
     /// Délai après une frappe pendant lequel les bords sont ignorés, pour ne pas réagir à la paume.
     private let typingPause = 0.35
+    /// Taille approximative d'un trackpad, en centimètres.
+    private let trackpadWidth = 13.0
     /// Part du bord qui fait passer de 0 à 100 % avec la sensibilité normale.
     private let fullTravel = 0.8
     var ignoresTyping = false
@@ -97,14 +103,38 @@ final class SlideController: ObservableObject {
         start(Slide(action: action, target: .level(control, level)), on: edge)
     }
 
-    /// Sans lecture en cours, il ne se passe rien et le pointeur reste libre.
+    /// Tant que rien n'est en lecture, le pointeur reste libre.
     private func beginPlayback(_ edge: TrackpadEdge) {
         let current = gesture
         Playback.read { [weak self] playback in
-            guard let self, self.gesture == current, self.recognizer.isSliding, let playback, playback.isPlaying
-            else { return }
-            self.start(Slide(action: .playback, target: .playback(PlaybackScrubber(playback))), on: edge)
+            guard let self, self.gesture == current, self.recognizer.isSliding, let playback else { return }
+            let scrubber = PlaybackScrubber(playback)
+            if playback.isPlaying {
+                self.start(Slide(action: .playback, target: .playback(scrubber)), on: edge)
+            } else if self.settings.launchesPaused {
+                self.paused = (scrubber, edge)
+                self.launchIfFarEnough()
+            }
         }
+    }
+
+    private func launchIfFarEnough() {
+        guard let (scrubber, edge) = paused else { return }
+        guard let touch = touches.first, recognizer.isFollowing(edge, touch) else {
+            // Le doigt a quitté le bord : c'était un mouvement de pointeur.
+            paused = nil
+            return
+        }
+        let height = trackpadWidth / EdgeSlideRecognizer.aspectRatio
+        let length = edge.isHorizontal ? trackpadWidth : height
+        // Le geste n'est reconnu qu'après un premier petit déplacement, qui compte aussi.
+        let distance = abs(travel) * length + recognizer.activationDistance * height
+        guard distance >= settings.launchDistance else { return }
+        paused = nil
+        Playback.play()
+        // Le pointeur a suivi le doigt jusqu'ici : on le bloque où il est, sans le ramener en arrière.
+        pointer.remember()
+        start(Slide(action: .playback, target: .playback(scrubber)), on: edge)
     }
 
     private func levelControl(for action: SlideAction) -> LevelControl? {
@@ -125,6 +155,11 @@ final class SlideController: ObservableObject {
     }
 
     private func move(by delta: Double) {
+        travel += delta
+        if paused != nil {
+            launchIfFarEnough()
+            return
+        }
         guard var slide, let edge = activeEdge else { return }
         let sensitivity = settings[sensitivity: edge]
         switch slide.target {
@@ -148,7 +183,7 @@ final class SlideController: ObservableObject {
         case let .level(_, level):
             gauge.show(slide.action, level: level, edge: edge)
         case let .playback(scrubber):
-            gauge.show(slide.action, level: Float(scrubber.progress), text: scrubber.caption, edge: edge)
+            gauge.show(slide.action, level: Float(scrubber.progress), text: scrubber.caption, detail: scrubber.appName, edge: edge)
         }
     }
 
@@ -156,6 +191,8 @@ final class SlideController: ObservableObject {
         watchdog?.invalidate()
         watchdog = nil
         gesture += 1
+        paused = nil
+        travel = 0
         if case let .playback(scrubber)? = slide?.target { scrubber.finish() }
         slide = nil
         activeEdge = nil
