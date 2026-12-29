@@ -125,6 +125,44 @@ struct BrightnessControl: LevelControl {
     }
 }
 
+/// Rétroéclairage du clavier du Mac, par le framework privé CoreBrightness.
+struct KeyboardLightControl: LevelControl {
+    private typealias Getter = @convention(c) (AnyObject, Selector, UInt64) -> Float
+    private typealias Setter = @convention(c) (AnyObject, Selector, Float, UInt64) -> Bool
+
+    private static let getter = NSSelectorFromString("brightnessForKeyboard:")
+    private static let setter = NSSelectorFromString("setBrightness:forKeyboard:")
+    private static let list = NSSelectorFromString("copyKeyboardBacklightIDs")
+    private static let client: NSObject? = {
+        guard dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_NOW) != nil,
+              let type = NSClassFromString("KeyboardBrightnessClient") as? NSObject.Type
+        else { return nil }
+        let client = type.init()
+        return [getter, setter, list].allSatisfy(client.responds) ? client : nil
+    }()
+
+    private let client: NSObject
+    private let keyboard: UInt64
+
+    init?() {
+        guard let client = Self.client,
+              let keyboards = client.perform(Self.list)?.takeRetainedValue() as? [NSNumber],
+              let keyboard = keyboards.first
+        else { return nil }
+        self.client = client
+        self.keyboard = keyboard.uint64Value
+    }
+
+    func read() -> Float? {
+        unsafeBitCast(client.method(for: Self.getter), to: Getter.self)(client, Self.getter, keyboard)
+    }
+
+    @discardableResult
+    func write(_ value: Float) -> Bool {
+        unsafeBitCast(client.method(for: Self.setter), to: Setter.self)(client, Self.setter, value, keyboard)
+    }
+}
+
 extension NSScreen {
     static var underPointer: NSScreen? {
         screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? main

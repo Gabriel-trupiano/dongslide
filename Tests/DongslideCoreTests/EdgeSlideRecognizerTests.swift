@@ -6,7 +6,7 @@ final class EdgeSlideRecognizerTests: XCTestCase {
 
     func testSlideOnLeftEdge() {
         var r = EdgeSlideRecognizer()
-        XCTAssertEqual(r.process([t(0.02, 0.25)]), [.touchedEdge(.left)])
+        XCTAssertEqual(r.process([t(0.02, 0.25)]), [.touchedEdge])
         XCTAssertEqual(r.process([t(0.02, 0.27)]), [])
         XCTAssertEqual(r.process([t(0.02, 0.5)]), [.began(.left)])
         XCTAssertEqual(r.process([t(0.02, 0.75)]), [.moved(.left, 0.25)])
@@ -16,7 +16,7 @@ final class EdgeSlideRecognizerTests: XCTestCase {
 
     func testRightEdge() {
         var r = EdgeSlideRecognizer()
-        XCTAssertEqual(r.process([t(0.98, 0.5)]), [.touchedEdge(.right)])
+        XCTAssertEqual(r.process([t(0.98, 0.5)]), [.touchedEdge])
         XCTAssertEqual(r.process([t(0.98, 0.25)]), [.began(.right)])
     }
 
@@ -47,7 +47,7 @@ final class EdgeSlideRecognizerTests: XCTestCase {
         XCTAssertEqual(r.process([t(0.02, 0.5), t(0.5, 0.5, id: 2)]), [.ended(.left)])
         XCTAssertEqual(r.process([t(0.02, 0.8)]), [])
         XCTAssertEqual(r.process([]), [])
-        XCTAssertEqual(r.process([t(0.02, 0.2)]), [.touchedEdge(.left)])
+        XCTAssertEqual(r.process([t(0.02, 0.2)]), [.touchedEdge])
     }
 
     func testSlideMayDriftAwayFromTheEdgeOnceStarted() {
@@ -69,5 +69,34 @@ final class EdgeSlideRecognizerTests: XCTestCase {
         _ = r.process([t(0.02, 0.5)])
         XCTAssertEqual(r.cancel(), [.ended(.left)])
         XCTAssertFalse(r.isSliding)
+    }
+
+    func testTopAndBottomEdgesSlideHorizontally() {
+        var r = EdgeSlideRecognizer()
+        XCTAssertEqual(r.process([t(0.25, 0.98)]), [.touchedEdge])
+        XCTAssertEqual(r.process([t(0.5, 0.98)]), [.began(.top)])
+        XCTAssertEqual(r.process([t(0.75, 0.9)]), [.moved(.top, 0.25)])
+        XCTAssertEqual(r.process([]), [.ended(.top)])
+        XCTAssertEqual(r.process([t(0.5, 0.02)]), [.touchedEdge])
+        XCTAssertEqual(r.process([t(0.25, 0.02)]), [.began(.bottom)])
+        XCTAssertEqual(r.process([t(0, 0.02)]), [.moved(.bottom, -0.25)])
+    }
+
+    func testPointerMovesFromBottomEdgeAreIgnored() {
+        for end in [t(0.5, 0.4), t(0.6, 0.12)] {
+            var r = EdgeSlideRecognizer()
+            _ = r.process([t(0.5, 0.02)])
+            XCTAssertEqual(r.process([end]), [])
+            XCTAssertEqual(r.process([t(0.9, 0.12)]), [])
+        }
+    }
+
+    func testDirectionChoosesTheEdgeInACorner() {
+        var r = EdgeSlideRecognizer()
+        _ = r.process([t(0.02, 0.02)])
+        XCTAssertEqual(r.process([t(0.02, 0.2)]), [.began(.left)])
+        _ = r.process([])
+        _ = r.process([t(0.02, 0.02)])
+        XCTAssertEqual(r.process([t(0.2, 0.02)]), [.began(.bottom)])
     }
 }

@@ -18,8 +18,10 @@ struct SettingsView: View {
                     .buttonStyle(ChromeButtonStyle())
             }
             ChromeCard {
-                ActionPicker(title: "Bord gauche", selection: $settings.leftAction)
-                ActionPicker(title: "Bord droit", selection: $settings.rightAction)
+                ActionPicker(title: "Gauche", selection: $settings.leftAction)
+                ActionPicker(title: "Droite", selection: $settings.rightAction)
+                ActionPicker(title: "Haut", selection: $settings.topAction)
+                ActionPicker(title: "Bas", selection: $settings.bottomAction)
             }
             ChromeCard {
                 ChromeSlider(
@@ -112,6 +114,11 @@ private struct TrackpadPreview: View {
             let size = proxy.size
             ZStack {
                 RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Chrome.metal)
+                VStack(spacing: 0) {
+                    zone(.top).frame(height: size.width * settings.edgeWidth)
+                    Spacer(minLength: 0)
+                    zone(.bottom).frame(height: size.width * settings.edgeWidth)
+                }
                 HStack(spacing: 0) {
                     zone(.left).frame(width: size.width * settings.edgeWidth)
                     Spacer(minLength: 0)
@@ -123,6 +130,12 @@ private struct TrackpadPreview: View {
                     label(settings.rightAction)
                 }
                 .padding(.horizontal, size.width * settings.edgeWidth + 12)
+                VStack {
+                    label(settings.topAction)
+                    Spacer()
+                    label(settings.bottomAction)
+                }
+                .padding(.vertical, size.width * settings.edgeWidth + 10)
             }
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Chrome.rim, lineWidth: 2))
@@ -136,7 +149,7 @@ private struct TrackpadPreview: View {
             }
             .shadow(color: Chrome.shadow, radius: 12, y: 6)
         }
-        .frame(width: 290, height: 178)
+        .frame(width: 244, height: 150)
         .opacity(settings.enabled ? 1 : 0.55)
         .accessibilityElement()
         .accessibilityLabel("Aperçu du trackpad")

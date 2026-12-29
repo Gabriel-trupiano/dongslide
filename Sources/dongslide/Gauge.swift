@@ -7,21 +7,25 @@ final class GaugePresenter {
     private final class Model: ObservableObject {
         @Published var symbol = "sun.max.fill"
         @Published var level: Float?
+        @Published var text: String?
+        @Published var horizontal = false
         @Published var visible = false
     }
 
-    private static let size = NSSize(width: 104, height: 268)
+    private static let length: CGFloat = 268
+    private static let thickness: CGFloat = 104
     private let model = Model()
     private lazy var panel = makePanel()
     private var pendingHide: DispatchWorkItem?
 
-    func show(_ action: SlideAction, level: Float, edge: TrackpadEdge) {
-        present(symbol: action.symbol(for: level), level: level, edge: edge)
+    /// `text` remplace le pourcentage, par exemple par une durée.
+    func show(_ action: SlideAction, level: Float, text: String? = nil, edge: TrackpadEdge) {
+        present(symbol: action.symbol(for: level), level: level, text: text, edge: edge)
     }
 
     /// Prévient que cette sortie audio ou cet écran ne se règle pas.
     func showUnavailable(_ action: SlideAction, edge: TrackpadEdge) {
-        present(symbol: action == .volume ? "speaker.slash.fill" : "sun.min.fill", level: nil, edge: edge)
+        present(symbol: action == .volume ? "speaker.slash.fill" : action.symbol(for: 0), level: nil, text: nil, edge: edge)
         hideSoon()
     }
 
@@ -39,15 +43,24 @@ final class GaugePresenter {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: work)
     }
 
-    private func present(symbol: String, level: Float?, edge: TrackpadEdge) {
+    private func present(symbol: String, level: Float?, text: String?, edge: TrackpadEdge) {
         pendingHide?.cancel()
         pendingHide = nil
         if model.symbol != symbol { model.symbol = symbol }
         model.level = level
-        guard !model.visible else { return }
+        model.text = text
+        guard !model.visible || model.horizontal != edge.isHorizontal else { return }
+        model.horizontal = edge.isHorizontal
         if let frame = NSScreen.underPointer?.visibleFrame {
-            let x = edge == .left ? frame.minX : frame.maxX - Self.size.width
-            panel.setFrame(NSRect(origin: NSPoint(x: x, y: frame.midY - Self.size.height / 2), size: Self.size), display: false)
+            let size = edge.isHorizontal
+                ? NSSize(width: Self.length, height: Self.thickness) : NSSize(width: Self.thickness, height: Self.length)
+            let origin = switch edge {
+            case .left: NSPoint(x: frame.minX, y: frame.midY - size.height / 2)
+            case .right: NSPoint(x: frame.maxX - size.width, y: frame.midY - size.height / 2)
+            case .top: NSPoint(x: frame.midX - size.width / 2, y: frame.maxY - size.height)
+            case .bottom: NSPoint(x: frame.midX - size.width / 2, y: frame.minY)
+            }
+            panel.setFrame(NSRect(origin: origin, size: size), display: false)
         }
         panel.orderFrontRegardless()
         withAnimation(.spring(duration: 0.28)) { model.visible = true }
@@ -55,7 +68,7 @@ final class GaugePresenter {
 
     private func makePanel() -> NSPanel {
         let panel = NSPanel(
-            contentRect: NSRect(origin: .zero, size: Self.size),
+            contentRect: NSRect(x: 0, y: 0, width: Self.thickness, height: Self.length),
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.level = .screenSaver
         panel.isOpaque = false
@@ -72,7 +85,7 @@ final class GaugePresenter {
         @ObservedObject var model: Model
 
         var body: some View {
-            GaugeView(symbol: model.symbol, level: model.level)
+            GaugeView(symbol: model.symbol, level: model.level, text: model.text, horizontal: model.horizontal)
                 .scaleEffect(model.visible ? 1 : 0.85)
                 .opacity(model.visible ? 1 : 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -83,31 +96,60 @@ final class GaugePresenter {
 struct GaugeView: View {
     let symbol: String
     let level: Float?
+    var text: String?
+    var horizontal = false
 
-    private let trackHeight: CGFloat = 150
+    private let trackLength: CGFloat = 150
+    private let trackThickness: CGFloat = 14
 
     var body: some View {
-        VStack(spacing: 10) {
-            Text(level.map { "\(Int(($0 * 100).rounded()))" } ?? "–")
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .monospacedDigit()
-            ZStack(alignment: .bottom) {
-                Capsule().fill(Chrome.groove)
-                Capsule().fill(Chrome.fill)
-                    .frame(height: max(14, trackHeight * CGFloat(level ?? 0)))
-                    .opacity(level == nil ? 0 : 1)
+        content
+            .foregroundStyle(Chrome.ink)
+            .background(Capsule().fill(Chrome.metal))
+            .overlay(Capsule().strokeBorder(Chrome.rim, lineWidth: 1.5))
+            .shadow(color: Chrome.shadow, radius: 12, y: 5)
+    }
+
+    @ViewBuilder private var content: some View {
+        if horizontal {
+            HStack(spacing: 10) {
+                icon.frame(width: 22)
+                track
+                caption.frame(minWidth: 24)
             }
-            .frame(width: 14, height: trackHeight)
-            .clipShape(Capsule())
-            Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .frame(height: 20)
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+        } else {
+            VStack(spacing: 10) {
+                caption
+                track
+                icon.frame(height: 20)
+            }
+            .padding(.vertical, 14)
+            .frame(width: 52)
         }
-        .foregroundStyle(Chrome.ink)
-        .padding(.vertical, 14)
-        .frame(width: 52)
-        .background(Capsule().fill(Chrome.metal))
-        .overlay(Capsule().strokeBorder(Chrome.rim, lineWidth: 1.5))
-        .shadow(color: Chrome.shadow, radius: 12, y: 5)
+    }
+
+    private var caption: some View {
+        Text(text ?? level.map { "\(Int(($0 * 100).rounded()))" } ?? "–")
+            .font(.system(size: 13, weight: .bold, design: .rounded))
+            .monospacedDigit()
+            .fixedSize()
+    }
+
+    private var icon: some View {
+        Image(systemName: symbol).font(.system(size: 16, weight: .semibold))
+    }
+
+    private var track: some View {
+        let filled = max(trackThickness, trackLength * CGFloat(level ?? 0))
+        return ZStack(alignment: horizontal ? .leading : .bottom) {
+            Capsule().fill(Chrome.groove)
+            Capsule().fill(Chrome.fill)
+                .frame(width: horizontal ? filled : nil, height: horizontal ? nil : filled)
+                .opacity(level == nil ? 0 : 1)
+        }
+        .frame(width: horizontal ? trackLength : trackThickness, height: horizontal ? trackThickness : trackLength)
+        .clipShape(Capsule())
     }
 }

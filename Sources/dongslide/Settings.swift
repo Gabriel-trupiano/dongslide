@@ -3,14 +3,16 @@ import Foundation
 import ServiceManagement
 
 enum SlideAction: String, CaseIterable, Identifiable {
-    case brightness, volume, none
+    case brightness, volume, keyboard, playback, none
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .brightness: "Luminosité"
+        case .brightness: "Écran"
         case .volume: "Volume"
+        case .keyboard: "Touches"
+        case .playback: "Lecture"
         case .none: "Rien"
         }
     }
@@ -22,6 +24,8 @@ enum SlideAction: String, CaseIterable, Identifiable {
             level <= 0 ? "speaker.slash.fill"
                 : level < 0.34 ? "speaker.wave.1.fill"
                 : level < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+        case .keyboard: level < 0.5 ? "light.min" : "light.max"
+        case .playback: "playpause.fill"
         case .none: "circle.slash"
         }
     }
@@ -34,6 +38,8 @@ final class Settings: ObservableObject {
     @Published var enabled: Bool { didSet { store.set(enabled, forKey: "enabled") } }
     @Published var leftAction: SlideAction { didSet { store.set(leftAction.rawValue, forKey: "leftAction") } }
     @Published var rightAction: SlideAction { didSet { store.set(rightAction.rawValue, forKey: "rightAction") } }
+    @Published var topAction: SlideAction { didSet { store.set(topAction.rawValue, forKey: "topAction") } }
+    @Published var bottomAction: SlideAction { didSet { store.set(bottomAction.rawValue, forKey: "bottomAction") } }
     @Published var edgeWidth: Double { didSet { store.set(edgeWidth, forKey: "edgeWidth") } }
     @Published var sensitivity: Double { didSet { store.set(sensitivity, forKey: "sensitivity") } }
     @Published var haptics: Bool { didSet { store.set(haptics, forKey: "haptics") } }
@@ -51,6 +57,8 @@ final class Settings: ObservableObject {
         enabled = store.bool(forKey: "enabled")
         leftAction = SlideAction(rawValue: store.string(forKey: "leftAction") ?? "") ?? .brightness
         rightAction = SlideAction(rawValue: store.string(forKey: "rightAction") ?? "") ?? .volume
+        topAction = SlideAction(rawValue: store.string(forKey: "topAction") ?? "") ?? .keyboard
+        bottomAction = SlideAction(rawValue: store.string(forKey: "bottomAction") ?? "") ?? .playback
         edgeWidth = store.double(forKey: "edgeWidth").clamped(to: Self.edgeWidthRange)
         sensitivity = store.double(forKey: "sensitivity").clamped(to: Self.sensitivityRange)
         haptics = store.bool(forKey: "haptics")
@@ -80,7 +88,12 @@ final class Settings: ObservableObject {
     }
 
     func action(for edge: TrackpadEdge) -> SlideAction {
-        edge == .left ? leftAction : rightAction
+        switch edge {
+        case .left: leftAction
+        case .right: rightAction
+        case .top: topAction
+        case .bottom: bottomAction
+        }
     }
 }
 

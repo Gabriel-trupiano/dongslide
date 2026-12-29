@@ -14,31 +14,38 @@ public struct Touch: Equatable {
 }
 
 public enum TrackpadEdge: Equatable {
-    case left, right
+    case left, right, top, bottom
+
+    /// Sur les bords haut et bas, le doigt glisse de gauche à droite.
+    public var isHorizontal: Bool { self == .top || self == .bottom }
 }
 
 public enum SlideEvent: Equatable {
     /// Un doigt seul s'est posé sur un bord ; rien n'est encore modifié.
-    case touchedEdge(TrackpadEdge)
+    case touchedEdge
     case began(TrackpadEdge)
-    /// Déplacement vertical depuis le dernier événement, en fraction de la hauteur du trackpad.
+    /// Déplacement depuis le dernier événement, en fraction de la longueur du bord.
+    /// Positif vers le haut (bords gauche et droit) ou vers la droite (bords haut et bas).
     case moved(TrackpadEdge, Double)
     case ended(TrackpadEdge)
 }
 
-/// Reconnaît un glissement vertical à un doigt qui commence sur un bord du trackpad.
+/// Reconnaît un glissement à un doigt qui commence sur un bord du trackpad et le suit.
 public struct EdgeSlideRecognizer {
     private enum State {
         case idle
-        case candidate(id: Int32, edge: TrackpadEdge, startX: Double, startY: Double)
-        case sliding(id: Int32, edge: TrackpadEdge, lastY: Double)
+        case candidate(start: Touch)
+        case sliding(edge: TrackpadEdge, last: Touch)
         /// Geste refusé ou terminé : on attend que tous les doigts soient levés.
         case waitingForLift
     }
 
-    /// Largeur de chaque bord, en fraction de la largeur du trackpad.
+    /// Largeur approximative d'un trackpad divisée par sa hauteur.
+    public static let aspectRatio = 1.6
+
+    /// Épaisseur de chaque bord, en fraction de la largeur du trackpad.
     public var edgeWidth: Double
-    /// Distance verticale à parcourir avant que le geste compte.
+    /// Distance à parcourir avant que le geste compte, en fraction de la hauteur du trackpad.
     public var activationDistance: Double
 
     private var state = State.idle
@@ -57,37 +64,41 @@ public struct EdgeSlideRecognizer {
         switch state {
         case .idle:
             guard let touch = touches.first else { return [] }
-            guard touches.count == 1, let edge = edge(at: touch.x) else {
+            guard touches.count == 1, verticalEdge(at: touch) != nil || horizontalEdge(at: touch) != nil else {
                 state = .waitingForLift
                 return []
             }
-            state = .candidate(id: touch.id, edge: edge, startX: touch.x, startY: touch.y)
-            return [.touchedEdge(edge)]
+            state = .candidate(start: touch)
+            return [.touchedEdge]
 
-        case let .candidate(id, edge, startX, startY):
-            guard touches.count == 1, let touch = touches.first, touch.id == id else {
+        case let .candidate(start):
+            guard touches.count == 1, let touch = touches.first, touch.id == start.id else {
                 state = touches.isEmpty ? .idle : .waitingForLift
                 return []
             }
-            let dx = abs(touch.x - startX)
-            let dy = abs(touch.y - startY)
-            // Le doigt part vers l'intérieur : c'est un mouvement de pointeur normal.
-            if dx > activationDistance && dx > dy {
+            // Mêmes unités dans les deux sens, pour comparer de vraies distances.
+            let across = abs(touch.x - start.x) * Self.aspectRatio
+            let along = abs(touch.y - start.y)
+            guard max(across, along) >= activationDistance else { return [] }
+            // Dans un coin, c'est la direction du doigt qui choisit le bord. En haut et en bas, le
+            // geste doit être bien horizontal : beaucoup de mouvements de pointeur partent de là.
+            let edge = along >= across ? verticalEdge(at: start)
+                : across > 2 * along ? horizontalEdge(at: start) : nil
+            guard let edge else {
                 state = .waitingForLift
                 return []
             }
-            guard dy >= activationDistance else { return [] }
-            state = .sliding(id: id, edge: edge, lastY: touch.y)
+            state = .sliding(edge: edge, last: touch)
             return [.began(edge)]
 
-        case let .sliding(id, edge, lastY):
-            guard touches.count == 1, let touch = touches.first, touch.id == id else {
+        case let .sliding(edge, last):
+            guard touches.count == 1, let touch = touches.first, touch.id == last.id else {
                 state = touches.isEmpty ? .idle : .waitingForLift
                 return [.ended(edge)]
             }
-            let delta = touch.y - lastY
+            let delta = edge.isHorizontal ? touch.x - last.x : touch.y - last.y
             guard delta != 0 else { return [] }
-            state = .sliding(id: id, edge: edge, lastY: touch.y)
+            state = .sliding(edge: edge, last: touch)
             return [.moved(edge, delta)]
 
         case .waitingForLift:
@@ -99,13 +110,20 @@ public struct EdgeSlideRecognizer {
     /// Abandonne le geste en cours, par exemple si le trackpad est débranché.
     public mutating func cancel() -> [SlideEvent] {
         defer { state = .idle }
-        if case let .sliding(_, edge, _) = state { return [.ended(edge)] }
+        if case let .sliding(edge, _) = state { return [.ended(edge)] }
         return []
     }
 
-    private func edge(at x: Double) -> TrackpadEdge? {
-        if x <= edgeWidth { return .left }
-        if x >= 1 - edgeWidth { return .right }
+    private func verticalEdge(at touch: Touch) -> TrackpadEdge? {
+        if touch.x <= edgeWidth { return .left }
+        if touch.x >= 1 - edgeWidth { return .right }
+        return nil
+    }
+
+    private func horizontalEdge(at touch: Touch) -> TrackpadEdge? {
+        let edgeHeight = edgeWidth * Self.aspectRatio
+        if touch.y <= edgeHeight { return .bottom }
+        if touch.y >= 1 - edgeHeight { return .top }
         return nil
     }
 }

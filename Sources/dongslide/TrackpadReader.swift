@@ -45,6 +45,38 @@ final class TrackpadReader {
         }
     }
 
+    /// Moteur de vibration du trackpad. Facultatif : sans lui, le reste de l'app marche.
+    ///
+    /// `NSHapticFeedbackManager` ne fait rien tant que l'app n'est pas au premier plan, d'où cet accès direct.
+    private struct HapticAPI {
+        let deviceID: @convention(c) (Device, UnsafeMutablePointer<UInt64>) -> Int32
+        let create: @convention(c) (UInt64) -> Unmanaged<CFTypeRef>?
+        let open: @convention(c) (CFTypeRef) -> Int32
+        let close: @convention(c) (CFTypeRef) -> Int32
+        let actuate: @convention(c) (CFTypeRef, Int32, UInt32, Float, Float) -> Int32
+
+        init?() {
+            let path = "/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport"
+            guard let handle = dlopen(path, RTLD_NOW),
+                  let deviceID = dlsym(handle, "MTDeviceGetDeviceID"),
+                  let create = dlsym(handle, "MTActuatorCreateFromDeviceID"),
+                  let open = dlsym(handle, "MTActuatorOpen"),
+                  let close = dlsym(handle, "MTActuatorClose"),
+                  let actuate = dlsym(handle, "MTActuatorActuate")
+            else { return nil }
+            self.deviceID = unsafeBitCast(deviceID, to: (@convention(c) (Device, UnsafeMutablePointer<UInt64>) -> Int32).self)
+            self.create = unsafeBitCast(create, to: (@convention(c) (UInt64) -> Unmanaged<CFTypeRef>?).self)
+            self.open = unsafeBitCast(open, to: (@convention(c) (CFTypeRef) -> Int32).self)
+            self.close = unsafeBitCast(close, to: (@convention(c) (CFTypeRef) -> Int32).self)
+            self.actuate = unsafeBitCast(actuate, to: (@convention(c) (CFTypeRef, Int32, UInt32, Float, Float) -> Int32).self)
+        }
+    }
+
+    enum Vibration: Int32 {
+        case medium = 4
+        case strong = 6
+    }
+
     /// Emplacement des champs utiles dans la structure de 96 octets décrivant un doigt.
     private enum Layout {
         static let stride = 96
@@ -90,7 +122,9 @@ final class TrackpadReader {
     }
 
     private let api = API()
+    private let hapticAPI = HapticAPI()
     private var devices: [Device] = []
+    private var actuators: [Device: CFTypeRef] = [:]
     /// Les listes restent en mémoire : un rappel peut encore arriver juste après l'arrêt.
     private var retainedLists: [CFArray] = []
     private var activeSource: Int?
@@ -124,6 +158,24 @@ final class TrackpadReader {
         status = .stopped
     }
 
+    /// Fait vibrer le trackpad touché. Renvoie faux si ce trackpad n'a pas de moteur accessible.
+    @discardableResult
+    func vibrate(_ vibration: Vibration) -> Bool {
+        guard let hapticAPI, let device = devices.first(where: { Int(bitPattern: $0) == activeSource }),
+              let actuator = actuators[device]
+        else { return false }
+        return hapticAPI.actuate(actuator, vibration.rawValue, 0, 0, 0) == 0
+    }
+
+    private func openActuator(of device: Device) {
+        var id: UInt64 = 0
+        guard let hapticAPI, hapticAPI.deviceID(device, &id) == 0,
+              let actuator = hapticAPI.create(id)?.takeRetainedValue(),
+              hapticAPI.open(actuator) == 0
+        else { return }
+        actuators[device] = actuator
+    }
+
     private func openDevices() {
         guard let api else { return }
         guard let list = api.createList()?.takeRetainedValue() else {
@@ -140,6 +192,7 @@ final class TrackpadReader {
             api.register(device, Self.callback)
             if api.start(device, 0) == 0 {
                 devices.append(device)
+                openActuator(of: device)
             } else {
                 api.unregister(device, Self.callback)
             }
@@ -149,6 +202,8 @@ final class TrackpadReader {
 
     private func closeDevices() {
         guard let api else { return }
+        for actuator in actuators.values { _ = hapticAPI?.close(actuator) }
+        actuators = [:]
         for device in devices {
             api.unregister(device, Self.callback)
             _ = api.stop(device)

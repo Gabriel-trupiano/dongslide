@@ -1,13 +1,15 @@
 # dongslide
 
-Règle la luminosité et le volume de ton Mac en glissant un doigt sur les bords du trackpad.
+Règle ton Mac en glissant un doigt sur les bords du trackpad.
 
-- **Bord gauche** : luminosité
+- **Bord gauche** : luminosité de l'écran
 - **Bord droit** : volume
+- **Bord haut** : luminosité des touches
+- **Bord bas** : avancer ou reculer dans la vidéo ou l'audio en cours
 
 <img src="docs/dongslide.png" width="520" alt="La fenêtre de réglages de dongslide et sa jauge, en chrome rose">
 
-Les deux bords, la sensibilité, la largeur des zones, la jauge et la vibration se règlent dans l'app. Gratuit, sans pub, et l'app ne se connecte jamais à Internet.
+Les quatre bords, la sensibilité, la largeur des zones, la jauge et la vibration se règlent dans l'app. Gratuit, sans pub, et l'app ne se connecte jamais à Internet.
 
 ## Installer
 
@@ -40,15 +42,17 @@ Après une mise à jour de l'app, macOS peut redemander ces autorisations.
 
 ## Limites
 
-- L'app utilise deux parties non documentées de macOS (`MultitouchSupport` pour les doigts, `DisplayServices` pour la luminosité). Une mise à jour de macOS peut donc la casser.
+- L'app utilise des parties non documentées de macOS (`MultitouchSupport` pour les doigts et la vibration, `DisplayServices` pour l'écran, `CoreBrightness` pour les touches, `MediaRemote` pour la lecture). Une mise à jour de macOS peut donc la casser.
 - La plupart des écrans externes ne laissent pas régler leur luminosité ainsi, et certaines sorties HDMI n'ont pas de volume réglable.
+- Le bord bas agit sur la lecture que macOS affiche dans « À l'écoute », et seulement si elle est en marche. Les directs et les lecteurs qui n'acceptent pas le déplacement ne réagissent pas.
+- Depuis macOS 15.4, Apple réserve la position de lecture à ses propres outils. dongslide la lit donc avec `osascript`, fourni avec macOS ; elle ne garde que la position, la durée et la vitesse, jamais le titre.
 
 ## Développement
 
 ```bash
 swift test                                                    # tests du geste
 ./Scripts/build.sh                                            # crée build/dongslide.app
-build/dongslide.app/Contents/MacOS/dongslide --self-test      # essaie vraiment la luminosité et le volume, puis les remet
+build/dongslide.app/Contents/MacOS/dongslide --self-test      # essaie vraiment les réglages, puis les remet
 ```
 
 `Sources/DongslideCore` reconnaît le geste, `Sources/dongslide` contient l'app.
